@@ -7,9 +7,15 @@ from the project-scoped API key.
 
 from __future__ import annotations
 
+import json as jsonlib
 from typing import Any
 
 import httpx
+
+
+_TIMEOUT = 5.0
+# The server waits up to 10 s for a draft run to start before it reports a failure.
+_DRAFT_START_TIMEOUT = 20.0
 
 
 class AssemblixAPIError(Exception):
@@ -145,6 +151,39 @@ class AssemblixClient:
             "POST", f"/api/workflows/{workflow_id}/execute", json=body
         )
 
+    async def start_draft_run(
+        self,
+        workflow_id: str,
+        input: dict,
+        state: dict | None = None,
+        project_state: dict | None = None,
+    ) -> str:
+        """Start a debug run of the workflow as it is now and return its execution id.
+
+        The endpoint answers with an SSE stream. Its first event names the execution;
+        the run goes on after we disconnect, so the result is read by polling.
+        """
+        body = _clean({"input": input, "state": state, "projectState": project_state})
+        path = f"/api/workflows/{workflow_id}/execute/debug"
+        timeout = httpx.Timeout(_TIMEOUT, read=_DRAFT_START_TIMEOUT)
+        async with httpx.AsyncClient(
+            base_url=self._base, headers=self._headers, timeout=timeout
+        ) as http:
+            async with http.stream("POST", path, json=body) as resp:
+                if resp.status_code >= 400:
+                    await resp.aread()
+                    raise AssemblixAPIError(resp.status_code, _extract_detail(resp))
+                async for line in resp.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    event = jsonlib.loads(line[len("data:") :])
+                    if event.get("execution_id"):
+                        return str(event["execution_id"])
+                    raise AssemblixAPIError(
+                        502, str(event.get("error") or "The draft run did not start")
+                    )
+        raise AssemblixAPIError(502, "The draft run did not start")
+
     async def get_task_result(self, execution_id: str) -> Any:
         # Note: the task-result endpoint lives on the /workflows-prefixed router,
         # not /executions (unlike list/detail/in-flight below).
@@ -156,6 +195,7 @@ class AssemblixClient:
         status: str | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
+        include_debug: bool | None = None,
         page: int = 1,
         limit: int = 50,
     ) -> Any:
@@ -165,6 +205,7 @@ class AssemblixClient:
                 "status": status,
                 "date_from": date_from,
                 "date_to": date_to,
+                "include_debug": include_debug,
                 "page": page,
                 "limit": limit,
             }

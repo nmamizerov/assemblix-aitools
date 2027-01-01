@@ -56,7 +56,7 @@ For the hosted server, use your client's "add custom connector → URL + header"
 
 **Workflow authoring:** `list_node_types`, `list_workflows`, `get_workflow`,
 `create_workflow`, `update_workflow`, `publish_workflow`
-**Run & inspect:** `run_workflow`, `run_workflow_and_wait`, `get_execution`,
+**Run & inspect:** `run_workflow`, `run_workflow_and_wait`, `run_draft_workflow`, `get_execution`,
 `list_executions`, `get_execution_detail`, `list_in_flight`
 **Project state:** `list_project_state_variables`, `set_project_state_variables`,
 `upsert_project_state_variable`, `delete_project_state_variable`
@@ -74,7 +74,9 @@ analysis hooks, reading calls back, avatar calls over LiveKit, cascade mode).
 **Prompts:** `author_workflow`, `integrate_workflow`, `integrate_voice_agent`.
 
 Workflow lifecycle: `create_workflow → update_workflow(nodes, edges) →
-publish_workflow → run_workflow`. Runs always execute the **published** snapshot.
+run_draft_workflow → publish_workflow → run_workflow`. `run_draft_workflow` tests the
+current draft without publishing it (needs a project management key); the other runs
+always execute the **published** snapshot.
 AGENT nodes need a provider credential configured in the Assemblix UI; `jev` nodes need
 a TypeSafe credential id, which `list_credentials(type="typesafe_token")` returns.
 
