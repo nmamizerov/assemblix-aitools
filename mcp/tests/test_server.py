@@ -60,6 +60,7 @@ def test_build_server_registers_all_tools():
         "publish_workflow",
         "run_workflow",
         "run_workflow_and_wait",
+        "run_draft_workflow",
         "get_execution",
         "list_executions",
         "get_cost_summary",

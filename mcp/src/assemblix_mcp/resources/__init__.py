@@ -134,9 +134,10 @@ def register_resources(mcp: FastMCP) -> None:
             "edge = {id, source, target, sourceHandle?}. CONDITION branch edges "
             "use sourceHandle 'source_<conditionNodeId>_<index>'.\n"
             "3. create_workflow -> update_workflow(nodes, edges, state) -> "
-            "publish_workflow. Runs always execute the PUBLISHED snapshot, so "
-            "publish after every change you want to run.\n"
-            "4. run_workflow (async, poll get_execution) or run_workflow_and_wait. "
+            "run_draft_workflow. It tests the current draft without publishing it; "
+            "publish_workflow once the result is right.\n"
+            "4. run_workflow (async, poll get_execution) or run_workflow_and_wait "
+            "execute the PUBLISHED snapshot. "
             'input usually is {"message": "..."}.\n'
             "5. Inspect with get_execution_detail / list_executions. AGENT nodes "
             "need a provider credential configured in the Assemblix UI; if missing, "

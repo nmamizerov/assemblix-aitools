@@ -79,3 +79,42 @@ async def test_run_and_wait_times_out_when_never_terminal():
         )
     assert result.data["timedOut"] is True
     assert result.data["status"] == "running"
+
+
+_DRAFT_STARTED = 'event: execution_started\ndata: {"execution_id": "e1"}\n\n'
+
+
+@respx.mock
+async def test_run_draft_polls_until_completed_without_publishing():
+    respx.post("http://api.test/api/workflows/w1/execute/debug").mock(
+        return_value=httpx.Response(200, text=_DRAFT_STARTED)
+    )
+    respx.get("http://api.test/api/workflows/task/e1").mock(
+        side_effect=[
+            httpx.Response(200, json={"executionId": "e1", "status": "running"}),
+            httpx.Response(200, json={"executionId": "e1", "status": "completed"}),
+        ]
+    )
+    async with MCPClient(_server()) as c:
+        result = await c.call_tool(
+            "run_draft_workflow",
+            {"workflow_id": "w1", "input": {"message": "hi"}, "poll_interval": 0},
+        )
+    assert result.data == {"executionId": "e1", "status": "completed"}
+
+
+@respx.mock
+async def test_run_draft_times_out_with_execution_id():
+    respx.post("http://api.test/api/workflows/w1/execute/debug").mock(
+        return_value=httpx.Response(200, text=_DRAFT_STARTED)
+    )
+    respx.get("http://api.test/api/workflows/task/e1").mock(
+        return_value=httpx.Response(200, json={"executionId": "e1", "status": "running"})
+    )
+    async with MCPClient(_server()) as c:
+        result = await c.call_tool(
+            "run_draft_workflow",
+            {"workflow_id": "w1", "input": {}, "poll_interval": 0, "timeout_seconds": 0.05},
+        )
+    assert result.data["timedOut"] is True
+    assert result.data["executionId"] == "e1"

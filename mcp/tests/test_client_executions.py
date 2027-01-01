@@ -1,7 +1,10 @@
+import json
+
 import httpx
+import pytest
 import respx
 
-from assemblix_mcp.client import AssemblixClient
+from assemblix_mcp.client import AssemblixAPIError, AssemblixClient
 
 
 def _client():
@@ -59,3 +62,53 @@ async def test_get_cost_summary_sends_dates():
     params = route.calls.last.request.url.params
     assert params["since"] == "2026-10-01"
     assert "until" not in params
+
+
+@respx.mock
+async def test_list_executions_can_include_debug():
+    route = respx.get("http://api.test/api/executions/").mock(
+        return_value=httpx.Response(200, json={"data": []})
+    )
+    await _client().list_executions(include_debug=True)
+    assert route.calls.last.request.url.params["include_debug"] == "true"
+
+
+@respx.mock
+async def test_start_draft_run_returns_id_from_first_event():
+    route = respx.post("http://api.test/api/workflows/w1/execute/debug").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            text=(
+                ": keepalive\n\n"
+                'event: execution_started\ndata: {"execution_id": "e1"}\n\n'
+                'event: step_start\ndata: {"execution_id": "e1"}\n\n'
+            ),
+        )
+    )
+    execution_id = await _client().start_draft_run(
+        "w1", input={"message": "hi"}, project_state={"a": 1}
+    )
+    assert execution_id == "e1"
+    assert json.loads(route.calls.last.request.content) == {
+        "input": {"message": "hi"},
+        "projectState": {"a": 1},
+    }
+
+
+@respx.mock
+async def test_start_draft_run_raises_when_run_does_not_start():
+    respx.post("http://api.test/api/workflows/w1/execute/debug").mock(
+        return_value=httpx.Response(200, text='event: error\ndata: {"error": "Timeout"}\n\n')
+    )
+    with pytest.raises(AssemblixAPIError, match="Timeout"):
+        await _client().start_draft_run("w1", input={})
+
+
+@respx.mock
+async def test_start_draft_run_reports_refused_key():
+    respx.post("http://api.test/api/workflows/w1/execute/debug").mock(
+        return_value=httpx.Response(403, json={"detail": "Use a project management key"})
+    )
+    with pytest.raises(AssemblixAPIError, match="403: Use a project management key"):
+        await _client().start_draft_run("w1", input={})

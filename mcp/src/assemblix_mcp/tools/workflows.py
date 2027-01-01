@@ -70,7 +70,7 @@ def register_workflow_tools(mcp: FastMCP, get_client: GetClient) -> None:
     @mcp.tool
     async def publish_workflow(workflow_id: str) -> Any:
         """Publish the draft as the runnable snapshot. run_workflow always
-        executes the published version, so publish after every edit you want to
-        run."""
+        executes the published version. To test an edit before it goes live, use
+        run_draft_workflow first."""
         client = await get_client()
         return await client.publish_workflow(workflow_id)
